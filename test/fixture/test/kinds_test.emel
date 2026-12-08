@@ -1,0 +1,53 @@
+import Std.Json
+import Std.Bytes
+import Std.Map
+import Pb.KindsV1.{Kinds, KindsNested, ColorRed, ColorGreen}
+import Pb.TodoV1.{Tag}
+
+# What protobuf-es (toJsonString) writes for kinds.v1.Kinds.
+const KINDS_JSON = "{\"big\":\"9007199254740993\",\"smallUnsigned\":4000000000,\"ratio\":1.5,\"data\":\"aGk=\",\"maybe\":0,\"counts\":{\"a\":1,\"b\":2},\"times\":[\"2026-12-10T03:00:00.250Z\"],\"color\":\"COLOR_RED\",\"nested\":{\"type\":\"x\"},\"tag\":{\"name\":\"home\"},\"colors\":[\"COLOR_GREEN\",\"COLOR_RED\"],\"flag\":true}"
+
+fn kinds() -> Kinds {
+  Json.decode(KINDS_JSON) escape { _ -> panic("decode failed") }
+}
+
+@test
+fn reads_every_kind_from_protobuf_es() {
+  k = kinds()
+  assert Int64.to_string(k.big) == "9007199254740993"
+  assert Int64.to_string(k.small_unsigned) == "4000000000"
+  assert k.ratio == 1.5
+  assert Bytes.to_hex(k.data) == "6869"
+  assert k.maybe == Some(0)
+  assert Map.get(k.counts, "b") == Some(2)
+  assert k.color == ColorRed
+  assert k.nested == Some(KindsNested(type_: "x"))
+  assert k.tag == Some(Tag(name: "home"))
+  assert k.colors == [ColorGreen, ColorRed]
+  assert k.flag
+}
+
+@test
+fn writes_every_kind_as_protobuf_es_does() {
+  assert Json.parse(Json.encode(kinds())) == Json.parse(KINDS_JSON) escape {
+    _ -> panic("parse failed")
+  }
+}
+
+@test
+fn writes_an_explicit_zero_of_an_optional_field() {
+  k = Kinds(maybe: Some(0), ..kinds())
+  assert Json.encode(Kinds(
+    big: Int64.from_int(0),
+    small_unsigned: Int64.from_int(0),
+    ratio: 0.0,
+    data: Bytes.empty(),
+    counts: Map.empty(),
+    times: [],
+    nested: None,
+    tag: None,
+    colors: [],
+    flag: False,
+    ..k
+  )) == "{\"color\":\"COLOR_RED\",\"maybe\":0}"
+}

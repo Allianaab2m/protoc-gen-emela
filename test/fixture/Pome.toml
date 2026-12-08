@@ -1,0 +1,4 @@
+[pome]
+name = "github.com/Allianaab2m/protoc-gen-emela/test/fixture"
+version = "0.1.0"
+emela = "0.29.0"

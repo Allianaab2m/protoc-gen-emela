@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package todo.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message Todo {
+  string id = 1;
+  string title = 2;
+  int32 priority = 3;
+  repeated Tag tags = 4;
+  google.protobuf.Timestamp due_at = 5;
+  oneof state {
+    Open open = 6;
+    Done done = 7;
+  }
+}
+
+message Tag {
+  string name = 1;
+}
+
+message Open {}
+
+message Done {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    REASON_FINISHED = 1;
+    REASON_DROPPED = 2;
+  }
+}
+
+service TodoService {
+  rpc GetTodo(GetTodoRequest) returns (GetTodoResponse);
+  rpc DeleteTodo(DeleteTodoRequest) returns (DeleteTodoResponse);
+}
+
+message GetTodoRequest {
+  string id = 1;
+}
+
+message GetTodoResponse {
+  Todo todo = 1;
+}
+
+message DeleteTodoRequest {
+  string id = 1;
+}
+
+message DeleteTodoResponse {}

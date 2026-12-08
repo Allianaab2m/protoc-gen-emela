@@ -1,0 +1,66 @@
+import Std.State
+import Std.Http.{TestHttp, TestServer}
+import Std.Http.Request
+import Std.Http.Response
+import Pb.PbConnect.{ConnectError}
+import Pb.TodoV1.{GetTodoRequest, GetTodoResponse, Todo, DeleteTodoRequest}
+import Pb.TodoV1TodoService
+
+@test
+fn posts_json_to_the_procedure_and_reads_the_response() {
+  server = TestServer(
+    respond: |req, n| Some(Response.new(200, "{\"todo\":{\"id\":\"t1\"}}")),
+    sent: [],
+  )
+  (res, after) = State.run(server, || {
+    with TestHttp {
+      TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
+    } escape {
+      _ -> panic("call failed")
+    }
+  })
+  assert res == GetTodoResponse(
+    todo: Some(Todo(id: "t1", title: "", priority: 0, tags: [], due_at: None, state: None)),
+  )
+  after.sent match {
+    [req] -> {
+      assert req.url == "https://example.com/todo.v1.TodoService/GetTodo"
+      assert req.body == "{\"id\":\"t1\"}"
+      assert Request.header(req, "content-type") == Some("application/json")
+    }
+    _ -> panic("expected one request")
+  }
+}
+
+@test
+fn fails_with_the_connect_error_of_the_server() {
+  server = TestServer(
+    respond: |req, n| Some(Response.new(400, "{\"code\":\"failed_precondition\",\"message\":\"done\"}")),
+    sent: [],
+  )
+  (code, after) = State.run(server, || {
+    with TestHttp {
+      _ = TodoV1TodoService.delete_todo("https://example.com", DeleteTodoRequest(id: "t1"))
+      "no error"
+    } escape {
+      ConnectError(code:, message:) -> code
+      _ -> "other error"
+    }
+  })
+  assert code == "failed_precondition"
+}
+
+@test
+fn falls_back_to_the_http_status() {
+  server = TestServer(respond: |req, n| Some(Response.new(404, "not here")), sent: [])
+  (code, after) = State.run(server, || {
+    with TestHttp {
+      _ = TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
+      "no error"
+    } escape {
+      ConnectError(code:, message:) -> code
+      _ -> "other error"
+    }
+  })
+  assert code == "not_found"
+}

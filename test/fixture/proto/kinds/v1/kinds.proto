@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package kinds.v1;
+
+import "google/protobuf/timestamp.proto";
+import "todo/v1/todo.proto";
+
+message Kinds {
+  int64 big = 1;
+  uint32 small_unsigned = 2;
+  double ratio = 3;
+  bytes data = 4;
+  optional int32 maybe = 5;
+  map<string, int32> counts = 6;
+  repeated google.protobuf.Timestamp times = 7;
+  Color color = 8;
+  Nested nested = 9;
+  todo.v1.Tag tag = 10;
+  repeated Color colors = 11;
+  bool flag = 12;
+
+  message Nested {
+    string type = 1;
+  }
+
+  enum Color {
+    COLOR_UNSPECIFIED = 0;
+    COLOR_RED = 1;
+    COLOR_GREEN = 2;
+  }
+}
