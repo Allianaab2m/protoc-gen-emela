@@ -1,27 +1,112 @@
 import Std.State
+import Std.Clock.{Clock, TestClock}
+import Std.Instant
+import Std.Json
 import Std.Http.{TestHttp, TestServer}
+import Std.Http.Request.{Request, Post}
 import Std.Http.Request
 import Std.Http.Response
 import Pb.PbConnect.{ConnectError}
-import Pb.TodoV1.{GetTodoRequest, GetTodoResponse, Todo, DeleteTodoRequest}
+import Pb.TodoV1.{GetTodoRequest, GetTodoResponse, Todo, DeleteTodoRequest, DeleteTodoResponse}
+import Pb.TodoV1TodoService.{TodoService, TodoServiceClient}
 import Pb.TodoV1TodoService
 
+# A server written as a handler of TodoService. It uses Clock, which becomes a requirement of the
+# handler and does not change TodoService.
+handler TodoServiceImpl: TodoService {
+  suspend fn get_todo(request, resume) {
+    clock <- Clock
+    title = Instant.to_string(clock.now())
+    resume(GetTodoResponse(todo: Some(Todo(id: request.id, title:, ..empty_todo()))))
+  }
+
+  suspend fn delete_todo(request, resume) {
+    if request.id == "t1" {
+      fail ConnectError(code: "failed_precondition", message: "t1 is not done")
+    }
+    resume(DeleteTodoResponse())
+  }
+}
+
+fn empty_todo() -> Todo {
+  Todo(id: "", title: "", priority: 0, tags: [], due_at: None, state: None)
+}
+
+# Code that uses TodoService and does not know which handler answers it.
+fn title_of(id: String) -> String fails ConnectError uses { TodoService } {
+  service <- TodoService
+  service.get_todo(GetTodoRequest(id:)).todo match {
+    Some(t) -> t.title
+    None    -> ""
+  }
+}
+
+fn start() -> Instant.Instant {
+  Instant.parse("2026-12-08T03:00:00Z") escape { ParseError(..) -> panic("bad instant") }
+}
+
+fn post(path: String, body: String) -> Request {
+  Request(body:, ..Request.new(Post, "https://example.com#{path}"))
+}
+
+fn serve(req: Request) -> Option[(Int, String)] {
+  (res, _) = State.run(start(), || {
+    with TestClock, TodoServiceImpl { TodoV1TodoService.serve(req) }
+  })
+  res.map(|r| (r.status, r.body))
+}
+
 @test
-fn posts_json_to_the_procedure_and_reads_the_response() {
+fn serve_answers_with_the_handler() {
+  assert serve(post("/todo.v1.TodoService/GetTodo", "{\"id\":\"t2\"}")) == Some(
+    (200, "{\"todo\":{\"id\":\"t2\",\"title\":\"2026-12-08T03:00:00.000Z\"}}"),
+  )
+}
+
+@test
+fn serve_reads_an_empty_body_as_an_empty_request() {
+  assert serve(post("/todo.v1.TodoService/DeleteTodo", "")) == Some((200, "{}"))
+}
+
+@test
+fn serve_answers_a_connect_error_of_the_handler() {
+  serve(post("/todo.v1.TodoService/DeleteTodo", "{\"id\":\"t1\"}")) match {
+    Some((status, body)) -> {
+      assert status == 400
+      assert Json.parse(body) == Json.parse("{\"code\":\"failed_precondition\",\"message\":\"t1 is not done\"}") escape {
+        _ -> panic("parse failed")
+      }
+    }
+    None -> panic("expected a response")
+  }
+}
+
+@test
+fn serve_answers_invalid_argument_for_a_body_that_is_not_the_request() {
+  serve(post("/todo.v1.TodoService/GetTodo", "{\"id\":1}")) match {
+    Some((status, _)) -> assert status == 400
+    None              -> panic("expected a response")
+  }
+}
+
+@test
+fn serve_gives_none_for_another_procedure() {
+  assert serve(post("/todo.v1.TodoService/Nope", "{}")) == None
+  assert serve(Request.new(Request.Get, "https://example.com/todo.v1.TodoService/GetTodo")) == None
+}
+
+@test
+fn the_client_posts_json_to_the_procedure() {
   server = TestServer(
-    respond: |req, n| Some(Response.new(200, "{\"todo\":{\"id\":\"t1\"}}")),
+    respond: |req, n| Some(Response.new(200, "{\"todo\":{\"id\":\"t1\",\"title\":\"Buy milk\"}}")),
     sent: [],
   )
-  (res, after) = State.run(server, || {
-    with TestHttp {
-      TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
-    } escape {
+  (title, after) = State.run(server, || {
+    with TestHttp, TodoServiceClient(base_url: "https://example.com") { title_of("t1") } escape {
       _ -> panic("call failed")
     }
   })
-  assert res == GetTodoResponse(
-    todo: Some(Todo(id: "t1", title: "", priority: 0, tags: [], due_at: None, state: None)),
-  )
+  assert title == "Buy milk"
   after.sent match {
     [req] -> {
       assert req.url == "https://example.com/todo.v1.TodoService/GetTodo"
@@ -33,34 +118,49 @@ fn posts_json_to_the_procedure_and_reads_the_response() {
 }
 
 @test
-fn fails_with_the_connect_error_of_the_server() {
+fn the_client_fails_with_the_connect_error_of_the_server() {
   server = TestServer(
-    respond: |req, n| Some(Response.new(400, "{\"code\":\"failed_precondition\",\"message\":\"done\"}")),
+    respond: |req, n| Some(Response.new(400, "{\"code\":\"failed_precondition\",\"message\":\"t1 is not done\"}")),
     sent: [],
   )
-  (code, after) = State.run(server, || {
-    with TestHttp {
-      _ = TodoV1TodoService.delete_todo("https://example.com", DeleteTodoRequest(id: "t1"))
+  (code, _) = State.run(server, || {
+    with TestHttp, TodoServiceClient(base_url: "https://example.com") {
+      service <- TodoService
+      _ = service.delete_todo(DeleteTodoRequest(id: "t1"))
       "no error"
     } escape {
       ConnectError(code:, message:) -> code
-      _ -> "other error"
     }
   })
   assert code == "failed_precondition"
 }
 
 @test
-fn falls_back_to_the_http_status() {
+fn the_client_falls_back_to_the_http_status() {
   server = TestServer(respond: |req, n| Some(Response.new(404, "not here")), sent: [])
-  (code, after) = State.run(server, || {
-    with TestHttp {
-      _ = TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
-      "no error"
-    } escape {
+  (code, _) = State.run(server, || {
+    with TestHttp, TodoServiceClient(base_url: "https://example.com") { title_of("t1") } escape {
       ConnectError(code:, message:) -> code
-      _ -> "other error"
     }
   })
   assert code == "not_found"
+}
+
+@test
+fn the_client_fails_with_unavailable_when_nothing_answers() {
+  server = TestServer(respond: |req, n| None, sent: [])
+  (code, _) = State.run(server, || {
+    with TestHttp, TodoServiceClient(base_url: "https://example.com") { title_of("t1") } escape {
+      ConnectError(code:, message:) -> code
+    }
+  })
+  assert code == "unavailable"
+}
+
+@test
+fn the_same_code_runs_on_the_server_handler_in_process() {
+  (title, _) = State.run(start(), || {
+    with TestClock, TodoServiceImpl { title_of("t1") } escape { _ -> panic("call failed") }
+  })
+  assert title == "2026-12-08T03:00:00.000Z"
 }

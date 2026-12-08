@@ -18,7 +18,19 @@ plugins:
 
 `module` is the module path of the output directory: with `out: src/pb`, the modules are `Pb.TodoV1` and so on. Leave it out when `out` is the source root itself.
 
-The plugin runs on Node.js 22.18 or later (it runs its TypeScript sources directly). Run `npm install` in this repository first.
+### With Nix
+
+The flake provides the plugin as a package. Add it to a dev shell and write `local: protoc-gen-emela`:
+
+```nix
+inputs.protoc-gen-emela.url = "github:Allianaab2m/protoc-gen-emela";
+# in mkShell
+packages = [ protoc-gen-emela.packages.${system}.default ];
+```
+
+### Without Nix
+
+The plugin runs its TypeScript sources directly on Node.js 22.18 or later. Clone this repository, run `npm install`, and point `local:` at `bin/protoc-gen-emela`. Installing it from npm does not work yet: Node does not strip types under `node_modules`.
 
 ## What it generates
 
@@ -30,15 +42,34 @@ For each protobuf package, one module: `todo.v1` becomes `todo_v1.emel` (`TodoV1
 - A nested message or enum is named by joining the names: `Done.Reason` becomes `DoneReason`.
 - A field named after a reserved word of Emela gets `_` appended (`type_`).
 
-For each service, one module: `todo.v1.TodoService` becomes `todo_v1_todo_service.emel` (`TodoV1TodoService`), with a function per unary method:
+For each service, one module: `todo.v1.TodoService` becomes `todo_v1_todo_service.emel` (`TodoV1TodoService`). The service is an effect, and both sides are handlers of it:
 
 ```emel
-pub fn get_todo(base_url: String, request: TodoV1.GetTodoRequest) -> TodoV1.GetTodoResponse
-  fails InvalidUrl | ConnectionFailed | ResponseNotText | ConnectError
-  uses { Http }
+pub effect TodoService {
+  suspend fn get_todo(request: TodoV1.GetTodoRequest) -> TodoV1.GetTodoResponse fails ConnectError
+}
+
+pub handler TodoServiceClient(base_url: String): TodoService   # calls the server; needs Http
+pub fn serve(request: Request) -> Option[Response] uses { TodoService }
 ```
 
-It POSTs the request as JSON to `<base_url>/todo.v1.TodoService/GetTodo`. An error response becomes `ConnectError(code, message)`.
+The server is a handler that you write. Its operations may use other effects (a database, a clock); they become requirements of the handler and do not change `TodoService`. Fail with `ConnectError` to answer with a Connect error code:
+
+```emel
+handler TodoServiceImpl: TodoService {
+  suspend fn get_todo(request, resume) {
+    todo = Db.find(request.id) escape { SqlError(..) -> fail ConnectError(code: "internal", message: "...") }
+    resume(GetTodoResponse(todo:))
+  }
+}
+
+# in the Worker
+with TodoServiceImpl { TodoV1TodoService.serve(request) }  # None when it is not a TodoService procedure
+```
+
+`serve` reads the request as JSON (an empty body as `{}`), calls the operation, and answers its result as JSON. A body that is not the request is answered with `invalid_argument` (400), and a `ConnectError` with the HTTP status of its code.
+
+Code that uses the service depends only on `uses { TodoService }`. Give it `TodoServiceClient(base_url: ...)` to call a server over Connect, your server handler to run in the same process, or a fake handler in tests. The client fails with `ConnectError` for every failure: the server's error, `unavailable` when nothing answers, and `internal` when the response cannot be read.
 
 It also writes the runtime modules `PbJson` (`pb_json.emel`) and `PbConnect` (`pb_connect.emel`, only when there is a service).
 

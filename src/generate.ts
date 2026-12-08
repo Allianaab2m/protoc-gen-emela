@@ -533,7 +533,8 @@ type Member = {
 
 function serviceModule(service: DescService, options: Options): string {
   const imports = new Set<string>([
-    "import Std.Http.{Http, InvalidUrl, ConnectionFailed, ResponseNotText}",
+    "import Std.Http.Request.{Request, Post}",
+    "import Std.Http.Response.{Response}",
     `import ${qualified(options, "PbConnect")}`,
     `import ${qualified(options, "PbConnect")}.{ConnectError}`,
   ]);
@@ -546,29 +547,79 @@ function serviceModule(service: DescService, options: Options): string {
     return `${module}.${localTypeName(m)}`;
   };
 
-  const fns: string[] = [];
+  const name = service.name;
+  const skipped: string[] = [];
+  const ops: { op: string; input: string; output: string; procedure: string; doc: string }[] = [];
   for (const method of service.methods) {
     if (method.methodKind !== "unary") {
-      fns.push(`# ${method.name}: ${method.methodKind} methods are not generated yet.`, "");
+      skipped.push(`# ${method.name}: ${method.methodKind} methods are not generated yet.`);
       continue;
     }
-    const input = typeRef(method.input);
-    const output = typeRef(method.output);
-    fns.push(
-      docComment(method as never) +
-        `pub fn ${safeIdent(snake(method.name))}(base_url: String, request: ${input}) -> ${output}\n` +
-        "  fails InvalidUrl | ConnectionFailed | ResponseNotText | ConnectError\n" +
-        "  uses { Http } {\n" +
-        `  PbConnect.call(base_url, ${JSON.stringify(`${service.typeName}/${method.name}`)}, request)\n` +
-        "}\n",
-    );
+    ops.push({
+      op: safeIdent(snake(method.name)),
+      input: typeRef(method.input),
+      output: typeRef(method.output),
+      procedure: `${service.typeName}/${method.name}`,
+      doc: docComment(method as never, "  "),
+    });
   }
+
+  if (ops.length === 0) {
+    return [header([service.file.name + ".proto"]), `# ${service.typeName} has no unary methods.`, ...skipped, ""].join("\n");
+  }
+
+  const effect = [
+    docComment(service) +
+      `## ${service.typeName}. Write the server as a handler of this effect, and call the server` +
+      `\n## with ${name}Client.`,
+    `pub effect ${name} {`,
+    ...ops.map((o) => `${o.doc}  suspend fn ${o.op}(request: ${o.input}) -> ${o.output} fails ConnectError`),
+    "}",
+    "",
+  ];
+
+  const client = [
+    `## Calls the server at \`base_url\` over Connect (JSON). Needs Http. A request that is not sent or`,
+    "## a response that is not read fails with ConnectError too (`unavailable`, `internal`).",
+    `pub handler ${name}Client(base_url: String): ${name} {`,
+    "  init(base_url: String) {",
+    "    Self(base_url:)",
+    "  }",
+    ...ops.flatMap((o) => [
+      "",
+      `  suspend fn ${o.op}(request, resume) {`,
+      `    resume(PbConnect.call(self.base_url, ${JSON.stringify(o.procedure)}, request))`,
+      "  }",
+    ]),
+    "}",
+    "",
+  ];
+
+  const serve = [
+    `## Answers \`request\` if it is a procedure of ${service.typeName}, with the handler of ${name}.`,
+    "## A request that is not JSON is answered with `invalid_argument`, and a ConnectError of the handler",
+    "## with its code. None when `request` is not a procedure of this service.",
+    `pub fn serve(request: Request) -> Option[Response] uses { ${name} } {`,
+    `  service <- ${name}`,
+    "  (request.method, request.segments()) match {",
+    ...ops.map((o) => {
+      const [svc, method] = o.procedure.split("/");
+      return `    (Post, [${JSON.stringify(svc)}, ${JSON.stringify(method)}]) -> Some(PbConnect.serve_unary(request.body, service.${o.op}))`;
+    }),
+    "    _ -> None",
+    "  }",
+    "}",
+    "",
+  ];
+
   return [
     header([service.file.name + ".proto"]),
     [...imports].sort().join("\n"),
     "",
-    `# Connect client of ${service.typeName}.`,
-    "",
-    fns.join("\n"),
+    ...skipped,
+    ...(skipped.length > 0 ? [""] : []),
+    ...effect,
+    ...client,
+    ...serve,
   ].join("\n");
 }
