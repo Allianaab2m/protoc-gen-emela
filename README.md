@@ -18,7 +18,19 @@ plugins:
 
 `module` is the module path of the output directory: with `out: src/pb`, the modules are `Pb.TodoV1` and so on. Leave it out when `out` is the source root itself.
 
-The plugin runs on Node.js 22.18 or later (it runs its TypeScript sources directly). Run `npm install` in this repository first.
+### With Nix
+
+The flake provides the plugin as a package. Add it to a dev shell and write `local: protoc-gen-emela`:
+
+```nix
+inputs.protoc-gen-emela.url = "github:Allianaab2m/protoc-gen-emela";
+# in mkShell
+packages = [ protoc-gen-emela.packages.${system}.default ];
+```
+
+### Without Nix
+
+The plugin runs its TypeScript sources directly on Node.js 22.18 or later. Clone this repository, run `npm install`, and point `local:` at `bin/protoc-gen-emela`. Installing it from npm does not work yet: Node does not strip types under `node_modules`.
 
 ## What it generates
 
