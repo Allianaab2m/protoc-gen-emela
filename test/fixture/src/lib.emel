@@ -1,0 +1,6 @@
+# Generated modules are written to src/pb by `npm test`.
+import Pb.MenuV1
+import Pb.ReservationV1
+import Pb.KindsV1
+import Pb.MenuV1MenuService
+import Pb.ReservationV1ReservationService
