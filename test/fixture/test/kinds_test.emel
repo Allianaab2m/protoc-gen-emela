@@ -2,10 +2,10 @@ import Std.Json
 import Std.Bytes
 import Std.Map
 import Pb.KindsV1.{Kinds, KindsNested, ColorRed, ColorGreen}
-import Pb.MenuV1.{Category}
+import Pb.TodoV1.{Tag}
 
-# ProtoJSON written by protobuf-es (toJsonString) for kinds.v1.Kinds.
-const KINDS_JSON = "{\"big\":\"9007199254740993\",\"smallUnsigned\":4000000000,\"ratio\":1.5,\"data\":\"aGk=\",\"maybe\":0,\"counts\":{\"a\":1,\"b\":2},\"times\":[\"2026-12-10T03:00:00.250Z\"],\"color\":\"COLOR_RED\",\"nested\":{\"type\":\"x\"},\"category\":{\"id\":\"c1\",\"name\":\"唐揚げ\"},\"colors\":[\"COLOR_GREEN\",\"COLOR_RED\"],\"flag\":true}"
+# What protobuf-es (toJsonString) writes for kinds.v1.Kinds.
+const KINDS_JSON = "{\"big\":\"9007199254740993\",\"smallUnsigned\":4000000000,\"ratio\":1.5,\"data\":\"aGk=\",\"maybe\":0,\"counts\":{\"a\":1,\"b\":2},\"times\":[\"2026-12-10T03:00:00.250Z\"],\"color\":\"COLOR_RED\",\"nested\":{\"type\":\"x\"},\"tag\":{\"name\":\"home\"},\"colors\":[\"COLOR_GREEN\",\"COLOR_RED\"],\"flag\":true}"
 
 fn kinds() -> Kinds {
   Json.decode(KINDS_JSON) escape { _ -> panic("decode failed") }
@@ -22,7 +22,7 @@ fn reads_every_kind_from_protobuf_es() {
   assert Map.get(k.counts, "b") == Some(2)
   assert k.color == ColorRed
   assert k.nested == Some(KindsNested(type_: "x"))
-  assert k.category == Some(Category(id: "c1", name: "唐揚げ"))
+  assert k.tag == Some(Tag(name: "home"))
   assert k.colors == [ColorGreen, ColorRed]
   assert k.flag
 }
@@ -45,7 +45,7 @@ fn writes_an_explicit_zero_of_an_optional_field() {
     counts: Map.empty(),
     times: [],
     nested: None,
-    category: None,
+    tag: None,
     colors: [],
     flag: False,
     ..k

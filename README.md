@@ -16,7 +16,7 @@ plugins:
     opt: module=Pb
 ```
 
-`module` is the module path of the output directory: with `out: src/pb`, the modules are `Pb.MenuV1` and so on. Leave it out when `out` is the source root itself.
+`module` is the module path of the output directory: with `out: src/pb`, the modules are `Pb.TodoV1` and so on. Leave it out when `out` is the source root itself.
 
 ### With Nix
 
@@ -34,23 +34,23 @@ The plugin runs its TypeScript sources directly on Node.js 22.18 or later. Clone
 
 ## What it generates
 
-For each protobuf package, one module: `menu.v1` becomes `menu_v1.emel` (`MenuV1`).
+For each protobuf package, one module: `todo.v1` becomes `todo_v1.emel` (`TodoV1`).
 
 - A message is a `type` with `derive Eq, Show`, and `Encode` and `Decode` impls in the ProtoJSON format. Field names are written in lowerCamelCase, and both lowerCamelCase and the original names are read. Default values are left out when writing and read when the key is missing.
 - An enum is an `enum` with an extra `<Enum>Unrecognized(Int)` variant, because protobuf enums are open. It also gets `<enum>_number`, `<enum>_from_number` and `<enum>_from_name`.
 - A `oneof` is an `enum` named `<Message><Oneof>` whose variants are `<Oneof><Field>`, held in an `Option` field.
-- A nested message or enum is named by joining the names: `Cancelled.Reason` becomes `CancelledReason`.
+- A nested message or enum is named by joining the names: `Done.Reason` becomes `DoneReason`.
 - A field named after a reserved word of Emela gets `_` appended (`type_`).
 
-For each service, one module: `menu.v1.MenuService` becomes `menu_v1_menu_service.emel` (`MenuV1MenuService`), with a function per unary method:
+For each service, one module: `todo.v1.TodoService` becomes `todo_v1_todo_service.emel` (`TodoV1TodoService`), with a function per unary method:
 
 ```emel
-pub fn get_menu(base_url: String, request: MenuV1.GetMenuRequest) -> MenuV1.GetMenuResponse
+pub fn get_todo(base_url: String, request: TodoV1.GetTodoRequest) -> TodoV1.GetTodoResponse
   fails InvalidUrl | ConnectionFailed | ResponseNotText | ConnectError
   uses { Http }
 ```
 
-It POSTs the request as JSON to `<base_url>/menu.v1.MenuService/GetMenu`. An error response becomes `ConnectError(code, message)`.
+It POSTs the request as JSON to `<base_url>/todo.v1.TodoService/GetTodo`. An error response becomes `ConnectError(code, message)`.
 
 It also writes the runtime modules `PbJson` (`pb_json.emel`) and `PbConnect` (`pb_connect.emel`, only when there is a service).
 
