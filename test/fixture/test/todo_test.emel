@@ -1,0 +1,90 @@
+import Std.Json
+import Std.Instant
+import Pb.TodoV1.{
+  Todo,
+  Tag,
+  Open,
+  Done,
+  StateOpen,
+  StateDone,
+  ReasonFinished,
+  DoneReasonUnrecognized,
+}
+
+# What protobuf-es (toJsonString) writes for sample_todo().
+const TODO_JSON = "{\"id\":\"t1\",\"title\":\"Buy milk\",\"priority\":2,\"tags\":[{\"name\":\"home\"}],\"dueAt\":\"2026-12-10T03:00:00Z\",\"done\":{\"reason\":\"REASON_FINISHED\"}}"
+
+fn sample_todo() -> Todo {
+  Todo(
+    id: "t1",
+    title: "Buy milk",
+    priority: 2,
+    tags: [Tag(name: "home")],
+    due_at: Some(Instant.parse("2026-12-10T03:00:00Z") escape { ParseError(..) -> panic("bad instant") }),
+    state: Some(StateDone(Done(reason: ReasonFinished))),
+  )
+}
+
+fn empty_todo() -> Todo {
+  Todo(id: "", title: "", priority: 0, tags: [], due_at: None, state: None)
+}
+
+@test
+fn reads_what_protobuf_es_writes() {
+  decoded: Todo = Json.decode(TODO_JSON) escape { _ -> panic("decode failed") }
+  assert decoded == sample_todo()
+}
+
+@test
+fn writes_what_protobuf_es_writes() {
+  assert Json.parse(Json.encode(sample_todo())) == Json.parse(TODO_JSON) escape {
+    _ -> panic("parse failed")
+  }
+}
+
+@test
+fn leaves_out_default_values() {
+  assert Json.encode(empty_todo()) == "{}"
+  assert Json.encode(Todo(id: "t1", ..empty_todo())) == "{\"id\":\"t1\"}"
+}
+
+@test
+fn reads_missing_fields_as_defaults() {
+  decoded: Todo = Json.decode("{}") escape { _ -> panic("decode failed") }
+  assert decoded == empty_todo()
+}
+
+@test
+fn reads_proto_field_names_too() {
+  decoded: Todo = Json.decode("{\"due_at\":\"2026-12-10T03:00:00Z\"}") escape {
+    _ -> panic("decode failed")
+  }
+  assert decoded.due_at == sample_todo().due_at
+}
+
+@test
+fn reads_numbers_written_as_strings() {
+  decoded: Todo = Json.decode("{\"priority\":\"3\"}") escape { _ -> panic("decode failed") }
+  assert decoded.priority == 3
+}
+
+@test
+fn keeps_unknown_enum_numbers() {
+  decoded: Done = Json.decode("{\"reason\":7}") escape { _ -> panic("decode failed") }
+  assert decoded == Done(reason: DoneReasonUnrecognized(7))
+  assert Json.encode(decoded) == "{\"reason\":7}"
+}
+
+@test
+fn writes_an_empty_message_in_a_oneof() {
+  t = Todo(state: Some(StateOpen(Open())), ..empty_todo())
+  assert Json.encode(t) == "{\"open\":{}}"
+  decoded: Todo = Json.decode(Json.encode(t)) escape { _ -> panic("decode failed") }
+  assert decoded == t
+}
+
+@test
+fn fails_on_a_wrong_type() {
+  result = Json.decode("{\"priority\":true}") escape { _ -> Todo(id: "failed", ..empty_todo()) }
+  assert result.id == "failed"
+}

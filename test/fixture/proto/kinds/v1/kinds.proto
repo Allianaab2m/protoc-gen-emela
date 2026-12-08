@@ -1,10 +1,9 @@
 syntax = "proto3";
 
-// Field kinds that menu.v1 and reservation.v1 do not use.
 package kinds.v1;
 
 import "google/protobuf/timestamp.proto";
-import "menu/v1/menu.proto";
+import "todo/v1/todo.proto";
 
 message Kinds {
   int64 big = 1;
@@ -16,11 +15,10 @@ message Kinds {
   repeated google.protobuf.Timestamp times = 7;
   Color color = 8;
   Nested nested = 9;
-  menu.v1.Category category = 10;
+  todo.v1.Tag tag = 10;
   repeated Color colors = 11;
   bool flag = 12;
 
-  // A field named after a reserved word of Emela.
   message Nested {
     string type = 1;
   }

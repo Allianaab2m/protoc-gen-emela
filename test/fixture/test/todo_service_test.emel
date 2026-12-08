@@ -1,32 +1,31 @@
 import Std.State
 import Std.Http.{TestHttp, TestServer}
-import Std.Http.Request.{Request}
 import Std.Http.Request
 import Std.Http.Response
 import Pb.PbConnect.{ConnectError}
-import Pb.MenuV1.{GetMenuRequest, GetMenuResponse, Menu, DeleteProductRequest}
-import Pb.MenuV1MenuService
+import Pb.TodoV1.{GetTodoRequest, GetTodoResponse, Todo, DeleteTodoRequest}
+import Pb.TodoV1TodoService
 
 @test
 fn posts_json_to_the_procedure_and_reads_the_response() {
   server = TestServer(
-    respond: |req, n| Some(Response.new(200, "{\"menu\":{\"businessDate\":\"2026-12-08\"}}")),
+    respond: |req, n| Some(Response.new(200, "{\"todo\":{\"id\":\"t1\"}}")),
     sent: [],
   )
   (res, after) = State.run(server, || {
     with TestHttp {
-      MenuV1MenuService.get_menu("https://example.com", GetMenuRequest())
+      TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
     } escape {
       _ -> panic("call failed")
     }
   })
-  assert res == GetMenuResponse(
-    menu: Some(Menu(categories: [], products: [], business_date: "2026-12-08", sold_out_product_ids: [])),
+  assert res == GetTodoResponse(
+    todo: Some(Todo(id: "t1", title: "", priority: 0, tags: [], due_at: None, state: None)),
   )
   after.sent match {
     [req] -> {
-      assert req.url == "https://example.com/menu.v1.MenuService/GetMenu"
-      assert req.body == "{}"
+      assert req.url == "https://example.com/todo.v1.TodoService/GetTodo"
+      assert req.body == "{\"id\":\"t1\"}"
       assert Request.header(req, "content-type") == Some("application/json")
     }
     _ -> panic("expected one request")
@@ -36,15 +35,12 @@ fn posts_json_to_the_procedure_and_reads_the_response() {
 @test
 fn fails_with_the_connect_error_of_the_server() {
   server = TestServer(
-    respond: |req, n| Some(Response.new(
-      400,
-      "{\"code\":\"failed_precondition\",\"message\":\"the product is in a reservation\"}",
-    )),
+    respond: |req, n| Some(Response.new(400, "{\"code\":\"failed_precondition\",\"message\":\"done\"}")),
     sent: [],
   )
   (code, after) = State.run(server, || {
     with TestHttp {
-      _ = MenuV1MenuService.delete_product("https://example.com", DeleteProductRequest(product_id: "p1"))
+      _ = TodoV1TodoService.delete_todo("https://example.com", DeleteTodoRequest(id: "t1"))
       "no error"
     } escape {
       ConnectError(code:, message:) -> code
@@ -59,7 +55,7 @@ fn falls_back_to_the_http_status() {
   server = TestServer(respond: |req, n| Some(Response.new(404, "not here")), sent: [])
   (code, after) = State.run(server, || {
     with TestHttp {
-      _ = MenuV1MenuService.get_menu("https://example.com", GetMenuRequest())
+      _ = TodoV1TodoService.get_todo("https://example.com", GetTodoRequest(id: "t1"))
       "no error"
     } escape {
       ConnectError(code:, message:) -> code
