@@ -2,6 +2,23 @@
 
 A protoc / buf plugin that generates [Emela](https://github.com/emela-lang/emela) code from Protocol Buffers: types with ProtoJSON `Encode` and `Decode`, and [Connect](https://connectrpc.com/) clients over JSON.
 
+## Install
+
+Any of these puts `protoc-gen-emela` on the PATH.
+
+```sh
+go install github.com/Allianaab2m/protoc-gen-emela@latest   # Go 1.23 or later
+mise use github:Allianaab2m/protoc-gen-emela                # a binary from GitHub Releases
+```
+
+Binaries for Linux, macOS and Windows are also on the [Releases](https://github.com/Allianaab2m/protoc-gen-emela/releases) page. With Nix, the flake provides the plugin as a package:
+
+```nix
+inputs.protoc-gen-emela.url = "github:Allianaab2m/protoc-gen-emela";
+# in mkShell
+packages = [ protoc-gen-emela.packages.${system}.default ];
+```
+
 ## Usage
 
 ```yaml
@@ -11,26 +28,12 @@ clean: true
 inputs:
   - directory: proto
 plugins:
-  - local: path/to/protoc-gen-emela/bin/protoc-gen-emela
+  - local: protoc-gen-emela
     out: src/pb
     opt: module=Pb
 ```
 
 `module` is the module path of the output directory: with `out: src/pb`, the modules are `Pb.TodoV1` and so on. Leave it out when `out` is the source root itself.
-
-### With Nix
-
-The flake provides the plugin as a package. Add it to a dev shell and write `local: protoc-gen-emela`:
-
-```nix
-inputs.protoc-gen-emela.url = "github:Allianaab2m/protoc-gen-emela";
-# in mkShell
-packages = [ protoc-gen-emela.packages.${system}.default ];
-```
-
-### Without Nix
-
-The plugin runs its TypeScript sources directly on Node.js 22.18 or later. Clone this repository, run `npm install`, and point `local:` at `bin/protoc-gen-emela`. Installing it from npm does not work yet: Node does not strip types under `node_modules`.
 
 ## What it generates
 
@@ -95,12 +98,13 @@ Not supported yet; the plugin stops with an error: `uint64` and `fixed64`, maps 
 
 ```
 nix develop   # or direnv
-npm install
-npm run typecheck
-npm test      # generates test/fixture/src/pb and runs `emela test` there
+go vet ./...
+cd test/fixture && buf generate && emela test
 ```
 
-`npm test` needs `emela` 0.29 on the PATH. The expected JSON in `test/fixture/test` is what protobuf-es (`toJsonString`) writes for the same values, so the tests check that Emela and TypeScript read and write the same JSON.
+The fixture runs the plugin with `go run`, so there is no build step before `buf generate`. `emela test` needs `emela` 0.29 on the PATH. The expected JSON in `test/fixture/test` is what protobuf-es (`toJsonString`) writes for the same values, so the tests check that Emela and protobuf-es read and write the same JSON.
+
+To release, push a tag such as `v0.1.0`. GoReleaser builds the binaries and puts them on GitHub Releases.
 
 ## License
 

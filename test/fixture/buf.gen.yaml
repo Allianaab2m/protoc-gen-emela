@@ -3,6 +3,6 @@ clean: true
 inputs:
   - directory: proto
 plugins:
-  - local: ../../bin/protoc-gen-emela
+  - local: ["go", "run", "../.."]
     out: src/pb
     opt: module=Pb

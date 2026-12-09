@@ -1,6 +1,6 @@
-node_modules/
 dist/
 .direnv/
 result
 test/fixture/src/pb/
 test/fixture/target/
+/protoc-gen-emela
