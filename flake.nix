@@ -11,38 +11,20 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        nodejs = pkgs.nodejs_22;
-
-        # The plugin runs its TypeScript sources with Node's type stripping (22.18 or later).
-        # Node does not strip types under a node_modules directory, so the sources go to
-        # share/protoc-gen-emela instead of lib/node_modules.
-        protoc-gen-emela = pkgs.buildNpmPackage {
+        protoc-gen-emela = pkgs.buildGoModule rec {
           pname = "protoc-gen-emela";
           version = "0.1.0";
           src = pkgs.lib.fileset.toSource {
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
-              ./package.json
-              ./package-lock.json
-              ./src
+              ./go.mod
+              ./go.sum
+              (pkgs.lib.fileset.fileFilter (f: f.hasExt "go") ./.)
               ./runtime
             ];
           };
-          inherit nodejs;
-          npmDepsHash = "sha256-ULjca3oyYkNbEKujJLMZAaU9KVWeZfmXBnDvb+X1I1w=";
-          dontNpmBuild = true;
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-          installPhase = ''
-            runHook preInstall
-            npm prune --omit=dev --no-audit --no-fund
-            share=$out/share/protoc-gen-emela
-            mkdir -p $share
-            cp -r package.json src runtime node_modules $share/
-            makeWrapper ${nodejs}/bin/node $out/bin/protoc-gen-emela \
-              --add-flags "--disable-warning=ExperimentalWarning" \
-              --add-flags "$share/src/main.ts"
-            runHook postInstall
-          '';
+          ldflags = [ "-X main.buildVersion=v${version}" ];
+          vendorHash = "sha256-g2fhPNmLJVZAyP+0yy9a1wr5OoBmA3iWpyUN8lqvM6M=";
           meta = {
             description = "Generate Emela code from Protocol Buffers";
             license = pkgs.lib.licenses.asl20;
@@ -57,7 +39,7 @@
         devShells.default = pkgs.mkShell {
           packages = [
             pkgs.buf
-            nodejs
+            pkgs.go
           ];
         };
       }
