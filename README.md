@@ -104,7 +104,7 @@ cd test/fixture && buf generate && emela test
 
 The fixture runs the plugin with `go run`, so there is no build step before `buf generate`. `emela test` needs `emela` 0.29 on the PATH. The expected JSON in `test/fixture/test` is what protobuf-es (`toJsonString`) writes for the same values, so the tests check that Emela and protobuf-es read and write the same JSON.
 
-To release, push a tag such as `v0.1.0`. GoReleaser builds the binaries and puts them on GitHub Releases.
+To release, push a tag such as `v0.1.0`. GoReleaser builds the binaries and puts them on GitHub Releases. Raise `version` in `flake.nix` to the same version first, so that a binary built by Nix reports it.
 
 ## License
 
