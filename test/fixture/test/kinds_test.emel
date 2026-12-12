@@ -21,7 +21,7 @@ fn reads_every_kind_from_protobuf_es() {
   assert k.maybe == Some(0)
   assert Map.get(k.counts, "b") == Some(2)
   assert k.color == ColorRed
-  assert k.nested == Some(KindsNested(type_: "x"))
+  assert k.nested == Some(KindsNested(type_: "x", in_: ""))
   assert k.tag == Some(Tag(name: "home"))
   assert k.colors == [ColorGreen, ColorRed]
   assert k.flag

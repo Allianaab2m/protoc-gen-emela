@@ -21,6 +21,8 @@ message Kinds {
 
   message Nested {
     string type = 1;
+    // A reserved word of Emela ([kw.future]).
+    string in = 2;
   }
 
   enum Color {
