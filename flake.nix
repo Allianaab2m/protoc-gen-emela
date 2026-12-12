@@ -24,7 +24,7 @@
             ];
           };
           ldflags = [ "-X main.buildVersion=v${version}" ];
-          vendorHash = "sha256-iWK2WESJ6ashIji0uYKpALadECMczp2L44qPH0Q4AwM=";
+          vendorHash = "sha256-Ivyw8/8rY83+jgqRWywYqQv5uLhuY74e5Y2x0XTQ090=";
           meta = {
             description = "Generate Emela code from Protocol Buffers";
             license = pkgs.lib.licenses.asl20;
